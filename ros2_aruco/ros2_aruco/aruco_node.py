@@ -36,9 +36,10 @@ import cv2
 import tf_transformations
 from sensor_msgs.msg import CameraInfo
 from sensor_msgs.msg import Image
-from geometry_msgs.msg import PoseArray, Pose
+from geometry_msgs.msg import PoseArray, Pose, TransformStamped
 from ros2_aruco_interfaces.msg import ArucoMarkers
 from rcl_interfaces.msg import ParameterDescriptor, ParameterType
+from tf2_ros import TransformBroadcaster
 
 
 class ArucoNode(rclpy.node.Node):
@@ -145,9 +146,11 @@ class ArucoNode(rclpy.node.Node):
         self.intrinsic_mat = None
         self.distortion = None
 
-        self.aruco_dictionary = cv2.aruco.Dictionary_get(dictionary_id)
-        self.aruco_parameters = cv2.aruco.DetectorParameters_create()
+        self.aruco_dictionary = cv2.aruco.getPredefinedDictionary(dictionary_id)
+        self.aruco_parameters = cv2.aruco.DetectorParameters()
         self.bridge = CvBridge()
+        self.tf_broadcaster = TransformBroadcaster(self)
+
 
     def info_callback(self, info_msg):
         self.info_msg = info_msg
@@ -160,7 +163,7 @@ class ArucoNode(rclpy.node.Node):
         if self.info_msg is None:
             self.get_logger().warn("No camera info has been received!")
             return
-
+        self.get_logger().info(f"Inside")
         cv_image = self.bridge.imgmsg_to_cv2(img_msg, desired_encoding="mono8")
         markers = ArucoMarkers()
         pose_array = PoseArray()
@@ -200,10 +203,28 @@ class ArucoNode(rclpy.node.Node):
                 pose.orientation.y = quat[1]
                 pose.orientation.z = quat[2]
                 pose.orientation.w = quat[3]
-
                 pose_array.poses.append(pose)
                 markers.poses.append(pose)
                 markers.marker_ids.append(marker_id[0])
+
+                # --- TF Broadcasting ---
+                t = TransformStamped()
+                t.header.stamp = img_msg.header.stamp
+                t.header.frame_id = pose_array.header.frame_id
+                t.child_frame_id = f"aruco_marker_0"
+
+                # t.child_frame_id = f"aruco_marker_{marker_id[0]}"
+                t.transform.translation.x = pose.position.x
+                t.transform.translation.y = pose.position.y
+                t.transform.translation.z = pose.position.z
+                t.transform.rotation.x = quat[0]
+                t.transform.rotation.y = quat[1]
+                t.transform.rotation.z = quat[2]
+                t.transform.rotation.w = quat[3]
+
+                self.tf_broadcaster.sendTransform(t)
+                self.get_logger().info(f"Detected: {t.child_frame_id}")
+
 
             self.poses_pub.publish(pose_array)
             self.markers_pub.publish(markers)
