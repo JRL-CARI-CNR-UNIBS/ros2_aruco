@@ -36,7 +36,7 @@ import cv2
 import tf_transformations
 from sensor_msgs.msg import CameraInfo
 from sensor_msgs.msg import Image
-from geometry_msgs.msg import PoseArray, Pose, TransformStamped
+from geometry_msgs.msg import PoseArray, Pose, PoseWithCovarianceStamped, TransformStamped
 from ros2_aruco_interfaces.msg import ArucoMarkers
 from rcl_interfaces.msg import ParameterDescriptor, ParameterType
 from tf2_ros import TransformBroadcaster
@@ -140,6 +140,9 @@ class ArucoNode(rclpy.node.Node):
         # Set up publishers
         self.poses_pub = self.create_publisher(PoseArray, "aruco_poses", 10)
         self.markers_pub = self.create_publisher(ArucoMarkers, "aruco_markers", 10)
+        self.poses_with_cov_pub = self.create_publisher(
+            PoseWithCovarianceStamped, "aruco_poses_with_cov", 10
+        )
 
         # Set up fields for camera parameters
         self.info_msg = None
@@ -225,8 +228,20 @@ class ArucoNode(rclpy.node.Node):
                 self.tf_broadcaster.sendTransform(t)
                 self.get_logger().info(f"Detected: {t.child_frame_id}")
 
+                pose_cov = PoseWithCovarianceStamped()
+                pose_cov.header = markers.header
+                pose_cov.pose.pose = pose
+                pose_cov.pose.covariance = [
+                    1,0,0,0,0,0,
+                    0,1,0,0,0,0,
+                    0,0,1,0,0,0,
+                    0,0,0,1,0,0,
+                    0,0,0,0,1,0,
+                    0,0,0,0,0,1
+                ]
 
             self.poses_pub.publish(pose_array)
+            self.poses_with_cov_pub.publish(pose_cov)
             self.markers_pub.publish(markers)
 
 
