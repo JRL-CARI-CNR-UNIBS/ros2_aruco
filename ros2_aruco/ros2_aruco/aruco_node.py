@@ -29,7 +29,7 @@ Version: 10/26/2020
 
 import rclpy
 import rclpy.node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import qos_profile_sensor_data, QoSProfile
 from cv_bridge import CvBridge
 import numpy as np
 import cv2
@@ -127,14 +127,17 @@ class ArucoNode(rclpy.node.Node):
             )
             options = "\n".join([s for s in dir(cv2.aruco) if s.startswith("DICT")])
             self.get_logger().error("valid options: {}".format(options))
+        qos_profile = QoSProfile(depth=10)
+        qos_profile.reliability = rclpy.qos.ReliabilityPolicy.RELIABLE
+        qos_profile.durability = rclpy.qos.DurabilityPolicy.VOLATILE
 
         # Set up subscriptions
         self.info_sub = self.create_subscription(
-            CameraInfo, info_topic, self.info_callback, qos_profile_sensor_data
+            CameraInfo, info_topic, self.info_callback, qos_profile
         )
 
         self.create_subscription(
-            Image, image_topic, self.image_callback, qos_profile_sensor_data
+            Image, image_topic, self.image_callback, qos_profile
         )
 
         # Set up publishers
@@ -153,7 +156,7 @@ class ArucoNode(rclpy.node.Node):
         self.aruco_parameters = cv2.aruco.DetectorParameters()
         self.bridge = CvBridge()
         self.tf_broadcaster = TransformBroadcaster(self)
-
+        self.last_position = None
 
     def info_callback(self, info_msg):
         self.info_msg = info_msg
@@ -163,6 +166,8 @@ class ArucoNode(rclpy.node.Node):
         self.destroy_subscription(self.info_sub)
 
     def image_callback(self, img_msg):
+        self.get_logger().info(f"Inside")
+
         if self.info_msg is None:
             self.get_logger().warn("No camera info has been received!")
             return
@@ -197,6 +202,20 @@ class ArucoNode(rclpy.node.Node):
                 pose.position.x = tvecs[i][0][0]
                 pose.position.y = tvecs[i][0][1]
                 pose.position.z = tvecs[i][0][2]
+                position = np.array([
+                    pose.position.x,
+                    pose.position.y,
+                    pose.position.z,
+                ])
+                if self.last_position is None:
+                    self.last_position = position
+                if np.linalg.norm(position - self.last_position) > 1.0:
+                    self.get_logger().warn(
+                        f"Large jump in position of marker {marker_id[0]}: "
+                        f"{np.linalg.norm(position - self.last_position)} m"
+                    )
+                    continue
+                self.last_position = position
 
                 rot_matrix = np.eye(4)
                 rot_matrix[0:3, 0:3] = cv2.Rodrigues(np.array(rvecs[i][0]))[0]
