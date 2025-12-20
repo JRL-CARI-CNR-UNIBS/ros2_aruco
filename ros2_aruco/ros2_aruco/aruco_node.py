@@ -127,6 +127,7 @@ class ArucoNode(rclpy.node.Node):
             )
             options = "\n".join([s for s in dir(cv2.aruco) if s.startswith("DICT")])
             self.get_logger().error("valid options: {}".format(options))
+
         qos_profile = QoSProfile(depth=10)
         qos_profile.reliability = rclpy.qos.ReliabilityPolicy.RELIABLE
         qos_profile.durability = rclpy.qos.DurabilityPolicy.VOLATILE
@@ -251,12 +252,12 @@ class ArucoNode(rclpy.node.Node):
                 pose_cov.header = markers.header
                 pose_cov.pose.pose = pose
                 pose_cov.pose.covariance = [
-                    1,0,0,0,0,0,
-                    0,1,0,0,0,0,
-                    0,0,1,0,0,0,
-                    0,0,0,1,0,0,
-                    0,0,0,0,1,0,
-                    0,0,0,0,0,1
+                    1.0,0.0,0.0,0.0,0.0,0.0,
+                    0.0,1.0,0.0,0.0,0.0,0.0,
+                    0.0,0.0,1.0,0.0,0.0,0.0,
+                    0.0,0.0,0.0,1.0,0.0,0.0,
+                    0.0,0.0,0.0,0.0,1.0,0.0,
+                    0.0,0.0,0.0,0.0,0.0,1.0
                 ]
 
             self.poses_pub.publish(pose_array)
